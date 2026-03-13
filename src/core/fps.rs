@@ -2,7 +2,6 @@ use std::time::Instant;
 
 #[allow(dead_code)]
 pub struct FpsCounter {
-
     last_tick: Instant,
     frames: u32,
     pub current_fps: f64,
@@ -11,7 +10,6 @@ pub struct FpsCounter {
 impl FpsCounter {
     #[allow(dead_code)]
     pub fn new() -> Self {
-
         Self {
             last_tick: Instant::now(),
             frames: 0,
@@ -21,7 +19,6 @@ impl FpsCounter {
 
     #[allow(dead_code)]
     pub fn tick(&mut self) {
-
         self.frames += 1;
         let elapsed = self.last_tick.elapsed();
         if elapsed.as_secs_f64() >= 1.0 {

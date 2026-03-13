@@ -7,11 +7,13 @@ mod core;
 mod input;
 mod render;
 
-use crate::capture::{CaptureBackend, DxgiBackend, GdiBackend, window::find_window_by_title};
+use crate::capture::{
+    window::{find_window_by_title, get_window_class_name, get_window_title},
+    CaptureBackend, DxgiBackend, GdiBackend, WgcBackend,
+};
 use crate::core::config::{BackendType, Config};
-use crate::input::{InputForwarder, keyboard::map_keycode};
-use crate::render::{DiffBuffer, downscale, TerminalRenderer};
-
+use crate::input::{keyboard::map_keycode, InputForwarder};
+use crate::render::{downscale, DiffBuffer, TerminalRenderer};
 
 #[derive(Parser, Debug)]
 #[command(author, version, about, long_about = None)]
@@ -22,7 +24,7 @@ struct Args {
     #[arg(short, long, default_value_t = 30)]
     fps: u32,
 
-    #[arg(short, long, default_value = "dxgi")]
+    #[arg(short, long, default_value = "wgc")]
     backend: String,
 }
 
@@ -30,9 +32,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = Args::parse();
 
     let backend_type = match args.backend.as_str() {
+        "wgc" => BackendType::Wgc,
         "dxgi" => BackendType::Dxgi,
         "gdi" => BackendType::Gdi,
-        _ => BackendType::Dxgi,
+        _ => BackendType::Wgc,
     };
 
     let config = Config {
@@ -44,13 +47,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     println!("Searching for window: {}...", config.window_title);
     let hwnd = find_window_by_title(&config.window_title).ok_or("Window not found")?;
-    println!("Found window: {:?}", hwnd);
+
+    let title = get_window_title(hwnd);
+    let class = get_window_class_name(hwnd);
+    println!("Found window:");
+    println!("  HWND:  {:?}", hwnd);
+    println!("  Title: \"{}\"", title);
+    println!("  Class: \"{}\"", class);
+
+    if class.contains("ConsoleWindowClass") {
+        return Err(
+            "Error: Found terminal window instead of game. Try a more specific title.".into(),
+        );
+    }
 
     let mut capture: Box<dyn CaptureBackend> = match config.backend {
+        BackendType::Wgc => Box::new(WgcBackend::new(hwnd)?),
         BackendType::Dxgi => Box::new(DxgiBackend::new(hwnd)?),
         BackendType::Gdi => Box::new(GdiBackend::new(hwnd)),
-        _ => Box::new(DxgiBackend::new(hwnd)?),
     };
+
+    println!("Starting stream. Press 'q' to quit, 'f' to focus window.");
+    std::thread::sleep(Duration::from_millis(500));
 
     let mut renderer = TerminalRenderer::new()?;
     let (mut term_w, mut term_h) = crossterm::terminal::size()?;
@@ -60,16 +78,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let frame_duration = Duration::from_secs_f64(1.0 / config.fps as f64);
     let mut last_frame_time = Instant::now();
 
-    println!("Starting stream. Press 'q' to quit, 'f' to focus window.");
-
     loop {
-        if event::poll(Duration::from_millis(1))? {
+        if event::poll(Duration::from_millis(0))? {
             if let Event::Key(key) = event::read()? {
                 match key.code {
                     KeyCode::Char('q') => break,
                     KeyCode::Char('f') => {
                         input_forwarder.focus();
-                        println!("Focused window. Capturing keyboard...");
                     }
                     code => {
                         if let Some(vk) = map_keycode(code) {
@@ -88,14 +103,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 diff_buffer.resize(w as u32, h as u32);
             }
 
-            match capture.capture_frame() {
-                Ok(frame) => {
-                    let downscaled = downscale(&frame, term_w as u32, term_h as u32 * 2);
-                    diff_buffer.update(&downscaled);
-                    let diffs = diff_buffer.get_diffs();
-                    renderer.draw(diffs)?;
-                }
-                Err(_) => {}
+            if let Ok(frame) = capture.capture_frame() {
+                let downscaled = downscale(&frame, term_w as u32, term_h as u32 * 2);
+                diff_buffer.update(&downscaled);
+                let diffs = diff_buffer.get_diffs();
+                renderer.draw(diffs)?;
             }
             last_frame_time = Instant::now();
         }

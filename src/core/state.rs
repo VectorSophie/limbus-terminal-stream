@@ -2,7 +2,6 @@ use std::time::Duration;
 
 #[allow(dead_code)]
 pub struct State {
-
     pub running: bool,
     pub capture_mode: bool,
     pub current_fps: f64,

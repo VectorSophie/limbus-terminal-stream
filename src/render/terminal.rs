@@ -27,7 +27,6 @@ impl TerminalRenderer {
         let mut last_pos = None;
 
         for (x, y, cell) in diffs {
-            // Only move cursor if not consecutive
             if last_pos != Some((x.saturating_sub(1), y)) {
                 execute!(out, cursor::MoveTo(x as u16, y as u16))?;
             }
