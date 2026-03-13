@@ -5,7 +5,7 @@ use windows::Graphics::Capture::{
 };
 use windows::Graphics::DirectX::Direct3D11::IDirect3DDevice;
 use windows::Graphics::DirectX::DirectXPixelFormat;
-use windows::Win32::Foundation::{HWND, RECT};
+use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_UNKNOWN;
 use windows::Win32::Graphics::Direct3D11::{
     D3D11CreateDevice, ID3D11Device, ID3D11DeviceContext, ID3D11Texture2D, D3D11_CPU_ACCESS_READ,
@@ -19,10 +19,8 @@ use windows::Win32::System::WinRT::Direct3D11::{
     CreateDirect3D11DeviceFromDXGIDevice, IDirect3DDxgiInterfaceAccess,
 };
 use windows::Win32::System::WinRT::Graphics::Capture::IGraphicsCaptureItemInterop;
-use windows::Win32::UI::WindowsAndMessaging::GetWindowRect;
 
 pub struct WgcBackend {
-    hwnd: HWND,
     device: ID3D11Device,
     context: ID3D11DeviceContext,
     frame_pool: Direct3D11CaptureFramePool,
@@ -75,7 +73,6 @@ impl WgcBackend {
         session.StartCapture()?;
 
         Ok(Self {
-            hwnd,
             device: d3d_device,
             context: d3d_context,
             frame_pool,

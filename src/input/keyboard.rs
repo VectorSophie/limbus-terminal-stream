@@ -1,8 +1,8 @@
 use crossterm::event::KeyCode;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    VIRTUAL_KEY, VK_A, VK_B, VK_BACK, VK_C, VK_D, VK_E, VK_ESCAPE, VK_F, VK_G, VK_H, VK_I, VK_J,
-    VK_K, VK_L, VK_M, VK_N, VK_O, VK_P, VK_Q, VK_R, VK_RETURN, VK_S, VK_T, VK_TAB, VK_U, VK_V,
-    VK_W, VK_X, VK_Y, VK_Z,
+    VIRTUAL_KEY, VK_A, VK_B, VK_BACK, VK_C, VK_D, VK_DOWN, VK_E, VK_ESCAPE, VK_F, VK_G, VK_H, VK_I,
+    VK_J, VK_K, VK_L, VK_LEFT, VK_M, VK_N, VK_O, VK_P, VK_Q, VK_R, VK_RETURN, VK_RIGHT, VK_S,
+    VK_SPACE, VK_T, VK_TAB, VK_U, VK_UP, VK_V, VK_W, VK_X, VK_Y, VK_Z,
 };
 
 pub fn map_keycode(code: KeyCode) -> Option<VIRTUAL_KEY> {
@@ -37,6 +37,11 @@ pub fn map_keycode(code: KeyCode) -> Option<VIRTUAL_KEY> {
         KeyCode::Esc => Some(VK_ESCAPE),
         KeyCode::Backspace => Some(VK_BACK),
         KeyCode::Tab => Some(VK_TAB),
+        KeyCode::Char(' ') => Some(VK_SPACE),
+        KeyCode::Left => Some(VK_LEFT),
+        KeyCode::Right => Some(VK_RIGHT),
+        KeyCode::Up => Some(VK_UP),
+        KeyCode::Down => Some(VK_DOWN),
         _ => None,
     }
 }

@@ -1,5 +1,5 @@
 use clap::Parser;
-use crossterm::event::{self, Event, KeyCode};
+use crossterm::event::{self, Event, KeyCode, MouseButton, MouseEventKind};
 use std::time::{Duration, Instant};
 
 mod capture;
@@ -78,21 +78,47 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let frame_duration = Duration::from_secs_f64(1.0 / config.fps as f64);
     let mut last_frame_time = Instant::now();
 
+    let mut last_capture_w = 0;
+    let mut last_capture_h = 0;
+
     loop {
         if event::poll(Duration::from_millis(0))? {
-            if let Event::Key(key) = event::read()? {
-                match key.code {
-                    KeyCode::Char('q') => break,
-                    KeyCode::Char('f') => {
-                        input_forwarder.focus();
-                    }
-                    code => {
-                        if let Some(vk) = map_keycode(code) {
-                            input_forwarder.send_key(vk, true);
-                            input_forwarder.send_key(vk, false);
+            match event::read()? {
+                Event::Key(key) => {
+                    match key.code {
+                        KeyCode::Char('q') => break,
+                        KeyCode::Char('f') => {
+                            input_forwarder.focus();
+                        }
+                        code => {
+                            if let Some(vk) = map_keycode(code) {
+                                input_forwarder.send_key(vk, true);
+                                input_forwarder.send_key(vk, false);
+                            }
                         }
                     }
                 }
+                Event::Mouse(mouse) => {
+                    if last_capture_w > 0 && last_capture_h > 0 {
+                        let game_x = (mouse.column as f32 * (last_capture_w as f32 / term_w as f32)) as u32;
+                        let game_y = (mouse.row as f32 * 2.0 * (last_capture_h as f32 / (term_h as f32 * 2.0))) as u32;
+
+                        match mouse.kind {
+                            MouseEventKind::Down(MouseButton::Left) => {
+                                input_forwarder.send_mouse_move(game_x, game_y);
+                                input_forwarder.send_mouse_button(true);
+                            }
+                            MouseEventKind::Up(MouseButton::Left) => {
+                                input_forwarder.send_mouse_button(false);
+                            }
+                            MouseEventKind::Drag(MouseButton::Left) => {
+                                input_forwarder.send_mouse_move(game_x, game_y);
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                _ => {}
             }
         }
 
@@ -104,6 +130,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
 
             if let Ok(frame) = capture.capture_frame() {
+                last_capture_w = frame.width;
+                last_capture_h = frame.height;
+
                 let downscaled = downscale(&frame, term_w as u32, term_h as u32 * 2);
                 diff_buffer.update(&downscaled);
                 let diffs = diff_buffer.get_diffs();

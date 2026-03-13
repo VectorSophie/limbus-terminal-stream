@@ -1,6 +1,8 @@
 use crate::render::diff_buffer::Cell;
 use crossterm::{
-    cursor, execute,
+    cursor,
+    event::{DisableMouseCapture, EnableMouseCapture},
+    execute,
     style::{Color, SetBackgroundColor, SetForegroundColor},
     terminal::{self, EnterAlternateScreen, LeaveAlternateScreen},
 };
@@ -15,7 +17,12 @@ impl TerminalRenderer {
     pub fn new() -> Result<Self, Box<dyn std::error::Error>> {
         let (width, height) = terminal::size()?;
         terminal::enable_raw_mode()?;
-        execute!(stdout(), EnterAlternateScreen, cursor::Hide)?;
+        execute!(
+            stdout(),
+            EnterAlternateScreen,
+            cursor::Hide,
+            EnableMouseCapture
+        )?;
         Ok(Self { width, height })
     }
 
@@ -77,6 +84,11 @@ impl TerminalRenderer {
 impl Drop for TerminalRenderer {
     fn drop(&mut self) {
         let _ = terminal::disable_raw_mode();
-        let _ = execute!(stdout(), LeaveAlternateScreen, cursor::Show);
+        let _ = execute!(
+            stdout(),
+            LeaveAlternateScreen,
+            cursor::Show,
+            DisableMouseCapture
+        );
     }
 }
