@@ -1,13 +1,23 @@
-use windows::Win32::Foundation::{HWND, RECT};
+use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYBD_EVENT_FLAGS,
     KEYEVENTF_KEYUP, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP,
-    MOUSEEVENTF_MOVE, MOUSEINPUT, VIRTUAL_KEY,
+    MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP, MOUSEEVENTF_MOVE, MOUSEEVENTF_RIGHTDOWN,
+    MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_WHEEL, MOUSEINPUT, VIRTUAL_KEY,
 };
-use windows::Win32::UI::WindowsAndMessaging::{GetWindowRect, SetForegroundWindow};
+
+const WHEEL_DELTA: i32 = 120;
+use windows::Win32::UI::WindowsAndMessaging::SetForegroundWindow;
 
 pub mod keyboard;
 pub mod mouse;
+
+#[derive(Clone, Copy)]
+pub enum MouseButton {
+    Left,
+    Right,
+    Middle,
+}
 
 pub struct InputForwarder {
     target_hwnd: HWND,
@@ -48,11 +58,10 @@ impl InputForwarder {
     }
 
     pub fn send_mouse_move(&self, x: u32, y: u32) {
-        let mut rect = RECT::default();
-        let _ = unsafe { GetWindowRect(self.target_hwnd, &mut rect) };
+        let (_, origin) = mouse::get_client_rect_and_screen_origin(self.target_hwnd);
 
-        let screen_x = rect.left + x as i32;
-        let screen_y = rect.top + y as i32;
+        let screen_x = origin.x + x as i32;
+        let screen_y = origin.y + y as i32;
 
         let (norm_x, norm_y) = mouse::normalize_coordinates(screen_x, screen_y);
 
@@ -75,7 +84,16 @@ impl InputForwarder {
         }
     }
 
-    pub fn send_mouse_button(&self, down: bool) {
+    pub fn send_mouse_button(&self, button: MouseButton, down: bool) {
+        let dw_flags = match (button, down) {
+            (MouseButton::Left, true) => MOUSEEVENTF_LEFTDOWN,
+            (MouseButton::Left, false) => MOUSEEVENTF_LEFTUP,
+            (MouseButton::Right, true) => MOUSEEVENTF_RIGHTDOWN,
+            (MouseButton::Right, false) => MOUSEEVENTF_RIGHTUP,
+            (MouseButton::Middle, true) => MOUSEEVENTF_MIDDLEDOWN,
+            (MouseButton::Middle, false) => MOUSEEVENTF_MIDDLEUP,
+        };
+
         let input = INPUT {
             r#type: INPUT_MOUSE,
             Anonymous: INPUT_0 {
@@ -83,11 +101,27 @@ impl InputForwarder {
                     dx: 0,
                     dy: 0,
                     mouseData: 0,
-                    dwFlags: if down {
-                        MOUSEEVENTF_LEFTDOWN
-                    } else {
-                        MOUSEEVENTF_LEFTUP
-                    },
+                    dwFlags: dw_flags,
+                    time: 0,
+                    dwExtraInfo: 0,
+                },
+            },
+        };
+
+        unsafe {
+            SendInput(&[input], std::mem::size_of::<INPUT>() as i32);
+        }
+    }
+
+    pub fn send_mouse_scroll(&self, notches: i32) {
+        let input = INPUT {
+            r#type: INPUT_MOUSE,
+            Anonymous: INPUT_0 {
+                mi: MOUSEINPUT {
+                    dx: 0,
+                    dy: 0,
+                    mouseData: (notches * WHEEL_DELTA) as u32,
+                    dwFlags: MOUSEEVENTF_WHEEL,
                     time: 0,
                     dwExtraInfo: 0,
                 },

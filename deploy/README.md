@@ -8,7 +8,7 @@ A high-performance Windows-native streamer that captures **Limbus Company** (Uni
 - **Zero-Allocation Hot Path**: Persistent pixel buffers eliminate heap churn for a stable 30 FPS experience.
 - **Full Input Passthrough**:
     - **Keyboard**: Map terminal keys (Arrows, Space, Enter, etc.) directly to the game.
-    - **Mouse**: (Planned) Translate terminal cell clicks to game pixel coordinates.
+    - **Mouse**: Left/right/middle click and scroll, translated from terminal cell coordinates to game pixel coordinates.
 - **Clean UI**: Automatically identifies Unity windows and ignores terminal shells.
 
 ## Installation & Setup
@@ -20,15 +20,17 @@ A high-performance Windows-native streamer that captures **Limbus Company** (Uni
     - *Note: Classic CMD/PowerShell windows will lag due to slow ANSI rendering.*
 
 ### Running the Streamer
-1. Launch **Limbus Company**.
-2. Open your modern terminal and navigate to the `deploy` folder.
-3. Run the executable:
+1. Open your modern terminal and navigate to the `deploy` folder.
+2. Run the executable. It attaches to Limbus Company if it's already running, or launches it from the default Steam path otherwise:
    ```cmd
-   limbus-terminal-stream.exe --window-title "LimbusCompany" --fps 30
+   limbus-terminal-stream.exe --fps 30
+   :: non-default install location:
+   limbus-terminal-stream.exe --launch "D:\SteamLibrary\steamapps\common\Limbus Company\LimbusCompany.exe"
    ```
-4. **Controls**:
-    - `f`: Focus the game window and begin input capture.
-    - `q`: Exit the streamer and restore terminal settings.
+3. **Controls**:
+    - `Ctrl+F`: Focus the game window and begin input capture.
+    - `Ctrl+Q`: Exit the streamer and restore terminal settings.
+    - Plain `q`/`f` (and every other mapped key) go straight to the game.
 
 ## Technical Details
 - **Backend**: Rust + `windows-rs` + `crossterm`.

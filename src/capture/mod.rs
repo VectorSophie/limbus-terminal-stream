@@ -11,7 +11,7 @@ pub use wgc::WgcBackend;
 pub struct Frame {
     pub width: u32,
     pub height: u32,
-    pub data: Vec<u8>, // RGBA8
+    pub data: Vec<u8>, // BGRA8 (native Win32 surface layout; swapped to RGB in downscale())
 }
 
 pub trait CaptureBackend {

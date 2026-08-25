@@ -1,8 +1,8 @@
 use crate::capture::{CaptureBackend, Frame};
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::Graphics::Gdi::{
-    BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, GetDC, GetDIBits, ReleaseDC, SelectObject,
-    BITMAPINFO, BITMAPINFOHEADER, CAPTUREBLT, DIB_RGB_COLORS, SRCCOPY,
+    BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetDIBits,
+    ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, CAPTUREBLT, DIB_RGB_COLORS, SRCCOPY,
 };
 use windows::Win32::UI::WindowsAndMessaging::GetWindowRect;
 
@@ -66,18 +66,11 @@ impl CaptureBackend for GdiBackend {
                 DIB_RGB_COLORS,
             );
 
-            // Convert BGRA to RGBA
-            for i in (0..data.len()).step_by(4) {
-                let b = data[i];
-                let r = data[i + 2];
-                data[i] = r;
-                data[i + 2] = b;
-            }
-
+            // Left as raw BGRA (native GDI DIB layout) — RGB swap happens once at
+            // downscale time instead of once per source pixel here.
             SelectObject(hdc_mem, old_obj);
-            // Cleanup GDI objects... (simplified)
-            // Note: In real code, use RAII or proper DeleteObject
-
+            let _ = DeleteObject(h_bmp);
+            let _ = DeleteDC(hdc_mem);
             ReleaseDC(HWND(0), hdc_screen);
 
             Ok(Frame {

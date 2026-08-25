@@ -1,4 +1,4 @@
-#[allow(dead_code)]
+#[derive(Clone, Copy, Debug, clap::ValueEnum)]
 pub enum BackendType {
     Dxgi,
     Wgc,

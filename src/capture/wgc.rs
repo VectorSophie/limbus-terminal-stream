@@ -146,26 +146,16 @@ impl CaptureBackend for WgcBackend {
             self.context
                 .Map(staging, 0, D3D11_MAP_READ, 0, Some(&mut mapped))?;
 
+            // Kept as raw BGRA (native D3D surface layout) — swapping to RGB order
+            // happens once at downscale time instead of once per source pixel here.
             let src_ptr = mapped.pData as *const u8;
             let row_pitch = mapped.RowPitch as usize;
+            let row_bytes = width as usize * 4;
 
             for y in 0..height as usize {
-                let src_row = src_ptr.add(y * row_pitch);
-                let dest_offset = y * width as usize * 4;
-
-                for x in 0..width as usize {
-                    let px = x * 4;
-                    let b = *src_row.add(px);
-                    let g = *src_row.add(px + 1);
-                    let r = *src_row.add(px + 2);
-                    let a = *src_row.add(px + 3);
-
-                    let d = &mut self.frame_buffer[dest_offset + px..dest_offset + px + 4];
-                    d[0] = r;
-                    d[1] = g;
-                    d[2] = b;
-                    d[3] = a;
-                }
+                let src_row = std::slice::from_raw_parts(src_ptr.add(y * row_pitch), row_bytes);
+                let dest_offset = y * row_bytes;
+                self.frame_buffer[dest_offset..dest_offset + row_bytes].copy_from_slice(src_row);
             }
 
             self.context.Unmap(staging, 0);

@@ -1,8 +1,24 @@
+use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{BOOL, HWND, LPARAM};
 use windows::Win32::System::Threading::GetCurrentProcessId;
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetClassNameW, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible,
 };
+
+/// Polls for the window until it appears or `timeout` elapses.
+/// Covers both "game is still booting" and "user hasn't opened it yet".
+pub fn wait_for_window(target_title: &str, timeout: Duration) -> Option<HWND> {
+    let deadline = Instant::now() + timeout;
+    loop {
+        if let Some(hwnd) = find_window_by_title(target_title) {
+            return Some(hwnd);
+        }
+        if Instant::now() >= deadline {
+            return None;
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    }
+}
 
 struct SearchContext<'a> {
     title: &'a str,
@@ -28,6 +44,14 @@ pub fn find_window_by_title(target_title: &str) -> Option<HWND> {
     }
 
     ctx.result
+}
+
+pub fn get_window_pid(hwnd: HWND) -> u32 {
+    let mut pid = 0;
+    unsafe {
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+    }
+    pid
 }
 
 pub fn get_window_class_name(hwnd: HWND) -> String {

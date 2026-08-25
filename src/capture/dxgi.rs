@@ -125,29 +125,23 @@ impl CaptureBackend for DxgiBackend {
                     let win_width = (rect.right - rect.left).max(0) as u32;
                     let win_height = (rect.bottom - rect.top).max(0) as u32;
 
+                    // Raw BGRA (native D3D surface layout) — RGB swap happens once at
+                    // downscale time instead of once per source pixel here.
                     let mut data = vec![0u8; (win_width * win_height * 4) as usize];
                     let src_ptr = mapped.pData as *const u8;
                     let row_pitch = mapped.RowPitch as usize;
+                    let row_bytes = win_width as usize * 4;
 
                     let start_x = rect.left.max(0) as usize;
                     let start_y = rect.top.max(0) as usize;
 
                     for y in 0..win_height as usize {
-                        let src_row = src_ptr.add((start_y + y) * row_pitch + start_x * 4);
-                        let dest_row =
-                            &mut data[y * win_width as usize * 4..(y + 1) * win_width as usize * 4];
-
-                        for x in 0..win_width as usize {
-                            let b = *src_row.add(x * 4);
-                            let g = *src_row.add(x * 4 + 1);
-                            let r = *src_row.add(x * 4 + 2);
-                            let a = *src_row.add(x * 4 + 3);
-
-                            dest_row[x * 4] = r;
-                            dest_row[x * 4 + 1] = g;
-                            dest_row[x * 4 + 2] = b;
-                            dest_row[x * 4 + 3] = a;
-                        }
+                        let src_row = std::slice::from_raw_parts(
+                            src_ptr.add((start_y + y) * row_pitch + start_x * 4),
+                            row_bytes,
+                        );
+                        let dest_row = &mut data[y * row_bytes..(y + 1) * row_bytes];
+                        dest_row.copy_from_slice(src_row);
                     }
 
                     self.context.Unmap(staging, 0);
