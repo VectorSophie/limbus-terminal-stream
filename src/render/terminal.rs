@@ -1,94 +1,79 @@
-use crate::render::diff_buffer::Cell;
-use crossterm::{
-    cursor,
-    event::{DisableMouseCapture, EnableMouseCapture},
-    execute,
-    style::{Color, SetBackgroundColor, SetForegroundColor},
-    terminal::{self, EnterAlternateScreen, LeaveAlternateScreen},
-};
-use std::io::{stdout, Write};
+use crate::capture::Frame;
+use crate::render::downscale::downscale_into;
+use crossterm::terminal;
+use std::io::stdout;
+use vcts_ttylib::output::Renderer;
+use vcts_ttylib::raster::{PixelCanvas, compose_halfblock};
+use vcts_ttylib::session::crossterm_backend::{self, CrosstermBackend, restore_if_active};
+use vcts_ttylib::session::{Session, SessionOptions, install_panic_hook};
+use vcts_ttylib::{Color, ColorMode, FrameBuffer};
+
+/// Downscaled frame → half-block cells (`▀`, fg = upper pixel, bg = lower pixel).
+pub struct FrameComposer {
+    pub canvas: PixelCanvas,
+    pub fb: FrameBuffer,
+}
+
+impl FrameComposer {
+    pub fn new(width: u16, height: u16) -> Self {
+        Self {
+            canvas: PixelCanvas::for_halfblock(width, height),
+            fb: FrameBuffer::new(width, height),
+        }
+    }
+
+    pub fn size(&self) -> (u16, u16) {
+        self.fb.size()
+    }
+
+    pub fn resize(&mut self, width: u16, height: u16) {
+        self.fb.resize(width, height);
+        self.canvas.resize(width, height.saturating_mul(2));
+    }
+
+    pub fn compose(&mut self, frame: &Frame) -> &FrameBuffer {
+        downscale_into(frame, &mut self.canvas);
+        compose_halfblock(&self.canvas, &mut self.fb, 0, 0, Color::Default);
+        &self.fb
+    }
+}
 
 pub struct TerminalRenderer {
-    width: u16,
-    height: u16,
+    composer: FrameComposer,
+    renderer: Renderer,
+    // Declared last: restores the terminal after everything else is dropped.
+    _session: Session<CrosstermBackend>,
 }
 
 impl TerminalRenderer {
     pub fn new() -> Result<Self, Box<dyn std::error::Error>> {
         let (width, height) = terminal::size()?;
-        terminal::enable_raw_mode()?;
-        execute!(
-            stdout(),
-            EnterAlternateScreen,
-            cursor::Hide,
-            EnableMouseCapture
-        )?;
-        Ok(Self { width, height })
+        let session = crossterm_backend::enter(SessionOptions::fullscreen().with_mouse(true))?;
+        install_panic_hook(restore_if_active);
+        Ok(Self {
+            composer: FrameComposer::new(width, height),
+            // The stream is always 24-bit colour (see README requirements).
+            renderer: Renderer::new(ColorMode::TrueColor),
+            _session: session,
+        })
     }
 
-    pub fn draw(&mut self, diffs: Vec<(u32, u32, Cell)>) -> Result<(), Box<dyn std::error::Error>> {
-        let mut out = stdout();
-
-        let mut last_fg = None;
-        let mut last_bg = None;
-        let mut last_pos = None;
-
-        for (x, y, cell) in diffs {
-            if last_pos != Some((x.saturating_sub(1), y)) {
-                execute!(out, cursor::MoveTo(x as u16, y as u16))?;
-            }
-
-            if last_fg != Some(cell.fg) {
-                execute!(
-                    out,
-                    SetForegroundColor(Color::Rgb {
-                        r: cell.fg.0,
-                        g: cell.fg.1,
-                        b: cell.fg.2,
-                    })
-                )?;
-                last_fg = Some(cell.fg);
-            }
-
-            if last_bg != Some(cell.bg) {
-                execute!(
-                    out,
-                    SetBackgroundColor(Color::Rgb {
-                        r: cell.bg.0,
-                        g: cell.bg.1,
-                        b: cell.bg.2,
-                    })
-                )?;
-                last_bg = Some(cell.bg);
-            }
-
-            write!(out, "{}", cell.ch)?;
-            last_pos = Some((x, y));
-        }
-        out.flush()?;
+    /// Downscale, diff against the previous frame and write the changes in one write.
+    pub fn draw(&mut self, frame: &Frame) -> Result<(), Box<dyn std::error::Error>> {
+        let fb = self.composer.compose(frame);
+        self.renderer.present(fb, &mut stdout().lock())?;
         Ok(())
     }
 
+    /// Resizes the buffers when the terminal size changed; the next `draw`
+    /// is then a full redraw (screen cleared first).
     pub fn check_resize(&mut self) -> Result<Option<(u16, u16)>, Box<dyn std::error::Error>> {
         let (w, h) = terminal::size()?;
-        if w != self.width || h != self.height {
-            self.width = w;
-            self.height = h;
+        if (w, h) != self.composer.size() {
+            self.composer.resize(w, h);
             Ok(Some((w, h)))
         } else {
             Ok(None)
         }
-    }
-}
-
-impl Drop for TerminalRenderer {
-    fn drop(&mut self) {
-        let _ = terminal::disable_raw_mode();
-        let _ = execute!(
-            stdout(),
-            LeaveAlternateScreen,
-            cursor::Show,
-            DisableMouseCapture
-        );
     }
 }

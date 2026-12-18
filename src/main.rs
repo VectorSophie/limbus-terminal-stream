@@ -17,7 +17,7 @@ use crate::capture::{
 };
 use crate::core::config::{BackendType, Config};
 use crate::input::{keyboard::map_keycode, InputForwarder, MouseButton};
-use crate::render::{downscale_into, DiffBuffer, TerminalRenderer};
+use crate::render::TerminalRenderer;
 
 #[derive(Parser, Debug)]
 #[command(author, version, about, long_about = None)]
@@ -174,8 +174,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let mut renderer = TerminalRenderer::new()?;
     let (mut term_w, mut term_h) = crossterm::terminal::size()?;
-    let mut diff_buffer = DiffBuffer::new(term_w as u32, term_h as u32);
-    let mut downscaled = Vec::new();
     let input_forwarder = InputForwarder::new(hwnd);
 
     let frame_duration = Duration::from_secs_f64(1.0 / config.fps as f64);
@@ -232,17 +230,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if let Some((w, h)) = renderer.check_resize()? {
                 term_w = w;
                 term_h = h;
-                diff_buffer.resize(w as u32, h as u32);
             }
 
             if let Ok(frame) = capture.capture_frame() {
                 last_capture_w = frame.width;
                 last_capture_h = frame.height;
 
-                downscale_into(&frame, term_w as u32, term_h as u32 * 2, &mut downscaled);
-                diff_buffer.update(&downscaled);
-                let diffs = diff_buffer.get_diffs();
-                renderer.draw(diffs)?;
+                renderer.draw(&frame)?;
             }
             last_frame_time = Instant::now();
         }

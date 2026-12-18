@@ -6,6 +6,7 @@ edition = "2024"
 [dependencies]
 
 crossterm = "0.27"
+vcts-ttylib = { git = "https://github.com/VectorSophie/vcts-ttylib", rev = "777bfa044849b9a4eaa4ae2e2461ab925b648afc", default-features = false, features = ["crossterm-0_27"] }
 windows = { version = "0.52", features = [
     "Win32_Graphics_Dxgi",
     "Win32_Graphics_Dxgi_Common",
